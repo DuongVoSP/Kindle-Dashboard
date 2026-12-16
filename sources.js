@@ -136,9 +136,17 @@ function shortReset(text, now) {
 }
 
 function parseUsage(text, now) {
+  // e.g. "Current session: 49% used · 1h 22m of 5h · resets Dec 16 at 8:20pm (Asia/Saigon)".
+  // The segments between "used" and "resets" vary across CLI versions, so look for each by name.
   function find(label) {
-    var m = text.match(new RegExp("^" + label + ": (\\d+(?:\\.\\d+)?)% used(?: · resets (.+))?$", "m"));
-    return m ? { percent: Number(m[1]), resets: shortReset(m[2], now) } : null;
+    var m = text.match(new RegExp("^" + label + ": (\\d+(?:\\.\\d+)?)% used(.*)$", "m"));
+    if (!m) return null;
+    var resets = m[2].split("·").map(function (s) {
+      return s.trim();
+    }).filter(function (s) {
+      return s.indexOf("resets ") === 0;
+    })[0];
+    return { percent: Number(m[1]), resets: shortReset(resets ? resets.slice(7) : "", now) };
   }
   var usage = { session: find("Current session"), week: find("Current week \\(all models\\)") };
   if (!usage.session && !usage.week) throw new Error("unrecognised /usage output: " + text.slice(0, 200));
