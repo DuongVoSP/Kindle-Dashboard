@@ -17,10 +17,23 @@ var CSS = [
   ".l{font-size:18px;font-weight:bold;color:#333}",
   ".clock{font-size:104px;line-height:108px;font-weight:bold}",
   ".temp{font-size:72px;line-height:78px;font-weight:bold}",
-  ".v{font-size:42px;line-height:52px;font-weight:bold;white-space:nowrap}",
+  ".v{font-size:38px;line-height:44px;font-weight:bold;white-space:nowrap}",
   ".s{font-size:22px;line-height:31px}",
   ".bar{height:14px;margin:6px 10px 6px 0;border:1px solid #000}",
   ".bar div{height:14px;background:#000}",
+  ".l span{font-weight:normal}",
+  ".focus td{padding-right:0}",
+  ".focus .l{margin-bottom:5px}",
+  ".focus .s{font-size:24px;line-height:37px;padding:0 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+  ".focus .d{min-width:150px;font-weight:normal}",
+  ".focus .past{color:#777}",
+  ".now{padding:12px 14px 14px;margin:4px 0;border:2px solid #000}",
+  ".on.now{background:#000;color:#fff}",
+  ".when{font-size:22px;line-height:28px}",
+  ".left{float:right;font-weight:bold}",
+  ".task{font-size:28px;line-height:36px;margin:4px 0 8px;font-weight:bold}",
+  ".now .bar{margin:0;border-color:#fff}",
+  ".now .bar div{background:#fff}",
   ".d{display:inline-block;min-width:130px;padding-right:8px;font-weight:bold}",
   ".foot td{padding:12px 0 0;border:0;vertical-align:middle;font-size:16px;color:#333}",
   ".foot .r{text-align:right}",
@@ -33,7 +46,9 @@ var LANDSCAPE_CSS = [
   ".view{position:relative;width:758px;height:890px;overflow:hidden}",
   ".page{position:absolute;left:0;top:0;width:818px;height:710px;-webkit-transform-origin:0 0;transform-origin:0 0;" +
     "-webkit-transform:translate(758px,0) rotate(90deg);transform:translate(758px,0) rotate(90deg)}",
-  ".v{font-size:48px;line-height:58px}",
+  ".usage .s{font-size:18px;line-height:26px;white-space:nowrap}",
+  ".task{font-size:34px;line-height:42px;margin:6px 0 10px}",
+  ".focus .s{font-size:26px;line-height:42px}",
   ".events .s{font-size:24px;line-height:37px;white-space:nowrap}",
   ".events .d{min-width:108px}"
 ].join("\n");
@@ -48,11 +63,6 @@ function two(n) {
 
 function hhmm(d) {
   return two(d.getHours()) + ":" + two(d.getMinutes());
-}
-
-// 130000000 -> "130.000.000"
-function vnd(n) {
-  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
 // One row of tiles. `widths` are column percentages.
@@ -82,15 +92,60 @@ function tile(label, value, sub) {
   );
 }
 
-function usageTile(label, part) {
+// Portrait puts the reset time beside the label, landscape (narrow tiles) below the bar.
+function usageTile(label, part, landscape) {
   if (!part) return tile(label, "--");
   var width = Math.max(0, Math.min(100, part.percent));
+  var resets = part.resets ? "resets " + esc(part.resets) : "";
   return (
-    '<div class="l">' + esc(label) + "</div>" +
+    '<div class="usage"><div class="l">' + esc(label) + (landscape ? "" : " <span>" + resets + "</span>") + "</div>" +
     '<div class="v">' + esc(part.percent) + "%</div>" +
     '<div class="bar"><div style="width:' + width + '%"></div></div>' +
-    (part.resets ? '<div class="s">Resets ' + esc(part.resets) + "</div>" : "")
+    (landscape ? '<div class="s">' + resets + "</div>" : "") + "</div>"
   );
+}
+
+// 570 -> "09:30"
+function clockTime(min) {
+  return two(Math.floor(min / 60)) + ":" + two(min % 60);
+}
+
+// 111 -> "1h 51m"
+function duration(min) {
+  var h = Math.floor(min / 60);
+  var m = min % 60;
+  return (h ? h + "h" : "") + (h && m ? " " : "") + (m || !h ? m + "m" : "");
+}
+
+function span(block) {
+  return clockTime(block.start) + "-" + clockTime(block.end);
+}
+
+// The block to focus on: the running one (black), else the next one (outlined).
+function focusBox(block, min) {
+  var on = block.start <= min;
+  var done = Math.round((100 * (min - block.start)) / (block.end - block.start));
+  return (
+    '<div class="now' + (on ? " on" : "") + '"><div class="when"><span class="left">' +
+    (on ? duration(block.end - min) + " left" : "in " + duration(block.start - min)) + "</span>" +
+    (on ? "Now " : "Next ") + span(block) + "</div>" +
+    '<div class="task">' + esc(block.task) + "</div>" +
+    (on ? '<div class="bar"><div style="width:' + done + '%"></div></div>' : "") + "</div>"
+  );
+}
+
+// The day's list, with the focus block enlarged in place and finished blocks in grey.
+function focusRow(blocks, now) {
+  var min = now.getHours() * 60 + now.getMinutes();
+  var focus = (blocks || []).filter(function (b) {
+    return b.end > min;
+  })[0];
+  var lines = (blocks || []).map(function (b) {
+    if (b === focus) return focusBox(b, min);
+    return '<div class="s' + (b.end <= min ? " past" : "") + '"><span class="d">' + span(b) + "</span>" + esc(b.task) + "</div>";
+  });
+  var label = "Focus today" + (lines.length && !focus ? " <span>all done</span>" : "");
+  return row(['<div class="l">' + label + "</div>" + (lines.join("") || '<div class="s">--</div>')], [100], "focus");
 }
 
 // "2027-02-04","2027-02-10" -> "4-10 Feb"
@@ -104,17 +159,20 @@ function dateRange(start, end) {
   return Number(a[2]) + " " + am + "-" + Number(b[2]) + " " + bm;
 }
 
-function eventsTile(holidays, now) {
+// Landscape lists three holidays, portrait only has room for the next one, on the label's line.
+function eventsTile(holidays, now, landscape) {
   var today = now.getFullYear() + "-" + two(now.getMonth() + 1) + "-" + two(now.getDate());
   var lines = (holidays || [])
     .filter(function (h) {
       return h.end >= today;
     })
-    .slice(0, 3)
+    .slice(0, landscape ? 3 : 1)
     .map(function (h) {
       var label = h.start <= today ? "Today" : dateRange(h.start, h.end);
+      if (!landscape) return '<div class="s"><span class="l">Next holiday</span> &nbsp;' + esc(label + ", " + h.name) + "</div>";
       return '<div class="s"><span class="d">' + esc(label) + "</span>" + esc(h.name) + "</div>";
     });
+  if (!landscape && lines.length) return lines[0];
   return '<div class="l">Upcoming holidays</div>' + (lines.join("") || '<div class="s">--</div>');
 }
 
@@ -150,8 +208,6 @@ function footer(data, updated, landscape) {
 
 // `updated`: when the server last saved the data (shown in the footer).
 function render(data, stocks, now, landscape, updated) {
-  var gold = data.Gold.value;
-  var usd = data.USD.value;
   var claude = data.Claude.value || {};
 
   // Reload just after the minute changes, so the clock stays right.
@@ -161,7 +217,15 @@ function render(data, stocks, now, landscape, updated) {
 
   var clock = clockTile(now);
   var weather = weatherTile(data.Weather.value);
-  var events = eventsTile(data.Holidays.value, now);
+  var events = eventsTile(data.Holidays.value, now, landscape);
+  var usage = [
+    usageTile("Claude 5 hours", claude.session, landscape),
+    usageTile("Claude week", claude.week, landscape)
+  ];
+  var quotes = stocks.map(function (code) {
+    var q = data[code].value;
+    return tile(code, q ? q.price : "--", q ? q.change : "");
+  });
 
   return (
     '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>Dashboard</title>\n' +
@@ -172,22 +236,10 @@ function render(data, stocks, now, landscape, updated) {
     (landscape
       ? row([clock, weather, '<div class="events">' + events + "</div>"], [36, 22, 42], "first")
       : row([clock, weather], [58, 42], "first")) +
-    row([usageTile("Claude 5 hours", claude.session), usageTile("Claude week", claude.week)], evenWidths(2)) +
-    row(
-      stocks.map(function (code) {
-        var q = data[code].value;
-        return tile(code, q ? q.price : "--", q ? q.change : "");
-      }),
-      evenWidths(stocks.length)
-    ) +
-    row(
-      [
-        tile("Gold buy", gold ? vnd(gold.buy / 1000) : "--", "thousand VND"),
-        tile("Gold sell", gold ? vnd(gold.sell / 1000) : "--", "thousand VND"),
-        tile("USD", usd ? vnd(usd) : "--", "VND")
-      ],
-      evenWidths(3)
-    ) +
+    focusRow(data.Schedule.value, now) +
+    (landscape
+      ? row(usage.concat(quotes), [25, 25].concat(quotes.map(function () { return Math.floor(50 / quotes.length); })))
+      : row(usage, evenWidths(2)) + row(quotes, evenWidths(quotes.length))) +
     (landscape ? "" : row([events], [100])) +
     footer(data, updated, landscape) +
     "</div></div></body></html>\n"

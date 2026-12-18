@@ -8,6 +8,7 @@ var os = require("os");
 var path = require("path");
 var execFile = require("child_process").execFile;
 var holidays = require("./holidays");
+var schedule = require("./schedule");
 
 var CITY = "Ho Chi Minh City";
 var STOCKS = ["POW", "HSG", "BSR"];
@@ -108,21 +109,6 @@ function loadStock(code) {
     });
 }
 
-// ---- market ------------------------------------------------------------------
-
-function loadGold() {
-  return getJson("https://www.vang.today/api/prices?type=SJL1L10").then(function (d) {
-    if (d.success !== true) throw new Error("no data");
-    return { buy: number(d.buy), sell: number(d.sell) };
-  });
-}
-
-function loadUsd() {
-  return getJson("https://cdn.moneyconvert.net/api/latest.json").then(function (d) {
-    return number(d.rates.VND);
-  });
-}
-
 // ---- Claude usage ---------------------------------------------------------------
 // `claude -p /usage` is a local command: it uses the CLI's own login and
 // spends no tokens. Only the percentages below reach the page.
@@ -188,8 +174,6 @@ var OLD_MS = 3 * MINUTE; // a value this old (two missed minutes) is listed as o
 // keep: how long a value is still shown after its last success.
 var SOURCES = {
   Weather: { keep: 3 * 60 * MINUTE, load: loadWeather },
-  Gold: { keep: DAY, load: loadGold },
-  USD: { keep: DAY, load: loadUsd },
   Claude: { keep: 60 * MINUTE, load: loadClaude }
 };
 STOCKS.forEach(function (code) {
@@ -319,7 +303,7 @@ function start() {
 // ---- reader --------------------------------------------------------------------------
 
 // What the page shows: name -> { value, at, old }, read only from latest.log,
-// plus Holidays from the yearly data/holidays.json.
+// plus Holidays from the yearly data/holidays.json and Schedule from data/schedule.json.
 // A value past its `keep` time becomes null; one older than OLD_MS is marked old.
 function readLatest() {
   return fs.promises
@@ -343,6 +327,7 @@ function readLatest() {
         };
       });
       data.Holidays = { value: holidays.read(), at: null, old: false };
+      data.Schedule = { value: schedule.read(), at: null, old: false };
       return { data: data, updated: saved && saved.updated ? new Date(saved.updated) : null };
     });
 }

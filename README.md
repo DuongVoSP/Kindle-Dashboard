@@ -1,6 +1,6 @@
 # Kindle Dashboard
 
-Lightweight web dashboard designed for the Experimental Browser of an e-ink device such as the Amazon Kindle Paperwhite. It follows the design described in `BUILD_PLAN.md` with simple widgets for time, weather, stocks, calendar, and system status.
+Lightweight web dashboard designed for the Experimental Browser of an e-ink device such as the Amazon Kindle Paperwhite. It follows the design described in `BUILD_PLAN.md` with simple widgets for time, weather, today's focus blocks, stocks, calendar, and system status.
 
 ## Running
 
@@ -21,13 +21,19 @@ then writes two files. Holidays are not part of this, see [Holidays](#holidays).
   reads this file; it never goes to the internet. "Updated" in the footer is the time of the last write.
 - `data/logs/YYYY-MM-DD.log`: one file per day. Each minute one line is added at the end with the result
   of every request, errors included, for example
-  `{"time":"...","results":{"Gold":{"ok":true,"value":{...},"at":"..."},"POW":{"ok":false,"error":"fetch failed","at":"..."}}}`.
+  `{"time":"...","results":{"Weather":{"ok":true,"value":{...},"at":"..."},"POW":{"ok":false,"error":"fetch failed","at":"..."}}}`.
   Files older than 30 days are deleted.
 
 ## Orientation
 
 The Rotate button in the footer switches between `/` (portrait) and `/?view=landscape`. Landscape is drawn
 sideways with CSS, so turn the Kindle a quarter turn to the left (right edge up). Bookmark either address.
+
+## Focus blocks
+
+"Focus today" shows the work blocks in `data/schedule.json`, the same every day. The block running now is
+black, with the time left and a progress bar; between blocks the next one is outlined. Edit the file to
+change times or tasks (`HH:MM`, 24-hour); the next page load shows it. The layout has room for four blocks.
 
 ## Holidays
 
@@ -47,8 +53,6 @@ Anyone on the local network can see them.
 
 - **Weather**: Open-Meteo
 - **Stocks**: Stockbiz
-- **Gold**: vang.today
-- **USD**: moneyconvert.net
 - **Holidays**: Google's public Vietnam holiday calendar, see below
 
 Values that could not be refreshed stay on screen for a while and are listed under "Old data" in the
